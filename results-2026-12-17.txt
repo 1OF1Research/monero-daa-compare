@@ -1,0 +1,53 @@
+# monero-daa-compare — expected-value model, honest monotonic timestamps, target 120s
+# N (ASERT/WTEMA smoothing) = 519.4 from half-life 360 blocks; blocks per run = 2880
+# limits: no Poisson noise, no selfish mining, no timestamp manipulation — see README
+
+## scenario: steady
+algo,mean_solvetime_first720_s,mean_solvetime_all_s,recovery_blocks,recovery_hours,diff_min,diff_max
+current(720/60/lag15),120.0,120.0,0,0.0,1.0000,1.0000
+asert(lag0),120.0,120.0,0,0.0,1.0000,1.0000
+asert(lag15),120.0,120.0,0,0.0,1.0000,1.0000
+asert(lag30),120.0,120.0,0,0.0,1.0000,1.0000
+wtema(lag0),120.0,120.0,0,0.0,1.0000,1.0000
+wtema(lag15),120.0,120.0,0,0.0,1.0000,1.0000
+wtema(lag30),120.0,120.0,0,0.0,1.0000,1.0000
+
+## scenario: drop50
+algo,mean_solvetime_first720_s,mean_solvetime_all_s,recovery_blocks,recovery_hours,diff_min,diff_max
+current(720/60/lag15),172.7,133.2,585,29.9,0.5000,1.0000
+asert(lag0),168.5,135.0,885,39.9,0.5010,1.0000
+asert(lag15),170.5,135.9,948,42.7,0.5007,1.0000
+asert(lag30),169.5,135.4,915,41.2,0.5007,1.0000
+wtema(lag0),168.5,135.0,885,39.9,0.5010,1.0000
+wtema(lag15),169.2,135.0,865,39.2,0.5008,1.0000
+wtema(lag30),169.9,135.0,844,38.6,0.5007,1.0000
+
+## scenario: drop90
+algo,mean_solvetime_first720_s,mean_solvetime_all_s,recovery_blocks,recovery_hours,diff_min,diff_max
+current(720/60/lag15),415.7,193.9,648,80.7,0.1000,1.0000
+asert(lag0),297.3,169.8,1189,77.8,0.1004,1.0000
+asert(lag15),306.6,173.0,1329,85.2,0.0992,1.0000
+asert(lag30),302.0,171.4,1275,82.1,0.0995,1.0000
+wtema(lag0),297.8,169.9,1190,78.0,0.1004,1.0000
+wtema(lag15),300.5,169.9,1134,76.2,0.1003,1.0000
+wtema(lag30),303.4,170.0,1069,74.1,0.1002,1.0000
+
+## scenario: surge5x
+algo,mean_solvetime_first720_s,mean_solvetime_all_s,recovery_blocks,recovery_hours,diff_min,diff_max
+current(720/60/lag15),52.9,103.2,648,8.2,1.0000,5.0000
+asert(lag0),40.7,85.5,1861,36.0,1.0000,4.9232
+asert(lag15),39.5,83.4,1988,38.5,1.0000,4.8963
+asert(lag30),40.1,84.4,1926,37.3,1.0000,4.9115
+wtema(lag0),40.7,85.5,1860,36.0,1.0000,4.9233
+wtema(lag15),40.1,85.5,1844,35.4,1.0000,4.9298
+wtema(lag30),39.5,85.4,1827,34.8,1.0000,4.9362
+
+## scenario: switching
+algo,mean_solvetime_first720_s,mean_solvetime_all_s,recovery_blocks,recovery_hours,diff_min,diff_max
+current(720/60/lag15),123.0,121.8,none,none,0.6393,1.0000
+asert(lag0),120.0,120.0,none,none,0.6664,1.0000
+asert(lag15),121.0,120.3,none,none,0.6705,1.0000
+asert(lag30),120.5,120.2,none,none,0.6691,1.0000
+wtema(lag0),120.0,120.0,none,none,0.6665,1.0002
+wtema(lag15),120.4,120.1,none,none,0.6584,1.0000
+wtema(lag30),120.8,120.3,none,none,0.6503,1.0000
