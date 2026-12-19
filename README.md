@@ -67,12 +67,29 @@ reversal agree*). Where it is sensitive: the recovery metric (within
 10% of equilibrium, sustained 100 blocks) and the expected-value
 assumption itself.
 
+A Monte Carlo mode (`--mc RUNS`, seeded and reproducible) probes the
+expected-value assumption directly: solvetimes become exponential
+draws (Poisson arrivals) around the same means. Measured 2026-12-19
+(32 runs per cell, `results-montecarlo-2026-12-19.txt`,
+VERIFICATION-MONTECARLO-2026-12-19.md): the headline −90% comparison
+survives noise intact — ASERT's first-720 mean solvetime is below the
+current rule's in 32/32 paired runs at both lag 0 and lag 30, and the
+cell means track the expected-value table closely. The fragile part
+is the recovery-block metric for the lagged absolute-anchor ASERT
+forms: under noise, ASERT lag 15 met the strict recovery criterion
+inside the run window in only 1/32 drop90 runs (lag 30: 20/32),
+against 32/32 in the expected-value model — so those recovery-block
+numbers should be read as model-shape indicators, not predictions.
+Selfish mining and timestamp manipulation remain unmodelled in both
+modes.
+
 ## Run
 
 ```sh
-cargo test --offline    # 5 tests
+cargo test --offline    # 6 tests
 cargo run --offline --release
 cargo run --offline --release -- --halflife-blocks 720 --blocks 5760
+cargo run --offline --release -- --mc 32   # Monte Carlo sensitivity mode
 ```
 
 No network, no node, no wallet. MIT licensed.
