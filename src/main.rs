@@ -244,17 +244,91 @@ fn run(algo: Algo, scenario: &str, blocks: usize, n: f64) -> RunResult {
     }
 }
 
+/// SplitMix64: small deterministic PRNG for the Monte Carlo mode, so
+/// every stochastic run in the record reproduces byte-for-byte from
+/// its seed.
+struct SplitMix64(u64);
+impl SplitMix64 {
+    fn next_u64(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E3779B97F4A7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
+        z ^ (z >> 31)
+    }
+    /// Exponential sample with the given mean (Poisson block arrivals):
+    /// the stochastic counterpart of the expected-value model's
+    /// solvetime = difficulty / hashrate.
+    fn exp_sample(&mut self, mean: f64) -> f64 {
+        let u = (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64; // [0,1)
+        -mean * (1.0 - u).ln()
+    }
+}
+
+/// One Monte Carlo run: identical scenario and algorithm path as
+/// `run`, but each block's solvetime is an exponential draw around the
+/// expected value instead of the expected value itself. Timestamps
+/// stay monotonic by construction (draws are positive).
+fn run_mc(algo: Algo, scenario: &str, blocks: usize, n: f64, rng: &mut SplitMix64) -> RunResult {
+    let mut h = History::new(WINDOW + CURRENT_LAG + 1);
+    let mut solvetimes = Vec::with_capacity(blocks);
+    let mut diffs = Vec::with_capacity(blocks);
+    for b in 0..blocks {
+        let d = algo.next(&h, n);
+        let hr = hashrate(scenario, b) / TARGET;
+        let solvetime = rng.exp_sample(d / hr);
+        h.push(solvetime, d);
+        solvetimes.push(solvetime);
+        diffs.push(d);
+    }
+    let first = &solvetimes[..720.min(blocks)];
+    let mean_first = first.iter().sum::<f64>() / first.len() as f64;
+    let mean_all = solvetimes.iter().sum::<f64>() / blocks as f64;
+    let recovery = if scenario == "switching" {
+        None
+    } else {
+        let eq = hashrate(scenario, blocks - 1);
+        let mut streak = 0usize;
+        let mut found = None;
+        for (i, d) in diffs.iter().enumerate() {
+            if (d / eq - 1.0).abs() <= 0.10 {
+                streak += 1;
+                if streak == 100 {
+                    found = Some(i + 1 - 100);
+                    break;
+                }
+            } else {
+                streak = 0;
+            }
+        }
+        found
+    };
+    let recovery_secs = recovery.map(|b| solvetimes[..b].iter().sum());
+    RunResult {
+        mean_solvetime_first720: mean_first,
+        mean_solvetime_all: mean_all,
+        recovery_blocks: recovery,
+        recovery_secs,
+        diff_min: diffs.iter().cloned().fold(f64::INFINITY, f64::min),
+        diff_max: diffs.iter().cloned().fold(0.0, f64::max),
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().collect();
     let mut blocks = 2880usize;
     let mut halflife_blocks = 360.0f64; // 12 h at 120 s target (#165 config)
+    let mut mc_runs = 0usize;
+    let mut seed = 0xDAA_2026_1219u64;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
             "--blocks" => { i += 1; blocks = args.get(i).and_then(|v| v.parse().ok()).unwrap_or(2880); }
             "--halflife-blocks" => { i += 1; halflife_blocks = args.get(i).and_then(|v| v.parse().ok()).unwrap_or(360.0); }
+            "--mc" => { i += 1; mc_runs = args.get(i).and_then(|v| v.parse().ok()).unwrap_or(0); }
+            "--seed" => { i += 1; seed = args.get(i).and_then(|v| v.parse().ok()).unwrap_or(seed); }
             "--help" | "-h" => {
-                println!("usage: monero-daa-compare [--blocks N] [--halflife-blocks H]");
+                println!("usage: monero-daa-compare [--blocks N] [--halflife-blocks H] [--mc RUNS [--seed S]]");
                 return ExitCode::SUCCESS;
             }
             other => { eprintln!("unknown argument: {other}"); return ExitCode::from(2); }
@@ -274,6 +348,62 @@ fn main() -> ExitCode {
         Algo::Wtema { lag: 15 },
         Algo::Wtema { lag: 30 },
     ];
+    if mc_runs > 0 {
+        // Monte Carlo mode: Poisson arrivals around the same expected
+        // values, common random numbers across algorithms (run index r
+        // uses the same seed for every algorithm, so the paired
+        // comparisons below share one noise stream per run).
+        println!("# monero-daa-compare — MONTE CARLO mode: Poisson (exponential) solvetimes, {mc_runs} runs per cell, seed {seed:#x}, common random numbers across algorithms");
+        println!("# N (ASERT/WTEMA smoothing) = {n:.1} from half-life {halflife_blocks} blocks; blocks per run = {blocks}");
+        println!("# limits: honest miners, no selfish mining, no timestamp manipulation — see README");
+        for scenario in ["steady", "drop50", "drop90", "surge5x", "switching"] {
+            println!("\n## scenario: {scenario}");
+            println!("algo,mean_first720_s,mean_all_s,recovery_rate,mean_recovery_blocks,mean_recovery_hours");
+            for algo in algos {
+                let mut mf = 0.0;
+                let mut ma = 0.0;
+                let mut rec_b = 0.0;
+                let mut rec_h = 0.0;
+                let mut rec_n = 0usize;
+                for r in 0..mc_runs {
+                    let mut rng = SplitMix64(seed.wrapping_add(r as u64));
+                    let res = run_mc(algo, scenario, blocks, n, &mut rng);
+                    mf += res.mean_solvetime_first720;
+                    ma += res.mean_solvetime_all;
+                    if let (Some(b), Some(s)) = (res.recovery_blocks, res.recovery_secs) {
+                        rec_b += b as f64;
+                        rec_h += s / 3600.0;
+                        rec_n += 1;
+                    }
+                }
+                let rate = rec_n as f64 / mc_runs as f64;
+                let rb = if rec_n > 0 { format!("{:.0}", rec_b / rec_n as f64) } else { "none".into() };
+                let rh = if rec_n > 0 { format!("{:.1}", rec_h / rec_n as f64) } else { "none".into() };
+                println!("{},{:.1},{:.1},{:.2},{},{}",
+                    algo.name(), mf / mc_runs as f64, ma / mc_runs as f64, rate, rb, rh);
+            }
+        }
+        // Paired sensitivity: the expected-value model's headline
+        // comparative claim for drop90 is that ASERT's first-720 mean
+        // solvetime sits materially below the current rule's. Count,
+        // per shared noise stream, how often that ordering survives
+        // Poisson noise.
+        println!("\n## paired-claim: drop90 first720 mean solvetime, ASERT below current");
+        for (label, a) in [("asert(lag0)", Algo::Asert { lag: 0 }), ("asert(lag30)", Algo::Asert { lag: 30 })] {
+            let mut below = 0usize;
+            for r in 0..mc_runs {
+                let mut rng1 = SplitMix64(seed.wrapping_add(r as u64));
+                let cur = run_mc(Algo::Current, "drop90", blocks, n, &mut rng1);
+                let mut rng2 = SplitMix64(seed.wrapping_add(r as u64));
+                let ase = run_mc(a, "drop90", blocks, n, &mut rng2);
+                if ase.mean_solvetime_first720 < cur.mean_solvetime_first720 {
+                    below += 1;
+                }
+            }
+            println!("{label}: {below}/{mc_runs} runs");
+        }
+        return ExitCode::SUCCESS;
+    }
     for scenario in ["steady", "drop50", "drop90", "surge5x", "switching"] {
         println!("\n## scenario: {scenario}");
         println!("algo,mean_solvetime_first720_s,mean_solvetime_all_s,recovery_blocks,recovery_hours,diff_min,diff_max");
@@ -337,6 +467,19 @@ mod tests {
     fn current_daa_bootstrap_is_equilibrium() {
         let h = History::new(WINDOW + CURRENT_LAG + 1);
         assert!((current_daa(&h) - 1.0).abs() < 0.02);
+    }
+
+    #[test]
+    fn mc_steady_state_stays_near_target() {
+        // Seeded, so deterministic: with Poisson arrivals at the
+        // equilibrium hashrate, the current rule's mean solvetime over
+        // one run must sit near the target (sampling noise over 2880
+        // blocks is a few seconds, far inside the 10% band).
+        let n = 360.0 / std::f64::consts::LN_2;
+        let mut rng = SplitMix64(0xDAA_2026_1219);
+        let r = run_mc(Algo::Current, "steady", 2880, n, &mut rng);
+        assert!((r.mean_solvetime_all - TARGET).abs() < 12.0,
+            "mc steady mean solvetime {} not within 10% of target", r.mean_solvetime_all);
     }
 
     #[test]
