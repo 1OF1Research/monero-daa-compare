@@ -1,0 +1,63 @@
+# monero-daa-compare — expected-value model, honest monotonic timestamps, target 120s
+# N (ASERT/WTEMA smoothing) = 519.4 from half-life 360 blocks; blocks per run = 2880
+# limits: no Poisson noise, no selfish mining, no timestamp manipulation — see README
+
+## scenario: steady
+algo,mean_solvetime_first720_s,mean_solvetime_all_s,recovery_blocks,recovery_hours,diff_min,diff_max,mean_solvetime_low_phase_s,mean_solvetime_high_phase_s,track_err
+current(720/60/lag15),120.0,120.0,0,0.0,1.0000,1.0000,NaN,120.0,0.0000
+asert(lag0),120.0,120.0,0,0.0,1.0000,1.0000,NaN,120.0,0.0000
+asert(lag15),120.0,120.0,0,0.0,1.0000,1.0000,NaN,120.0,0.0000
+asert(lag30),120.0,120.0,0,0.0,1.0000,1.0000,NaN,120.0,0.0000
+wtema(lag0),120.0,120.0,0,0.0,1.0000,1.0000,NaN,120.0,0.0000
+wtema(lag15),120.0,120.0,0,0.0,1.0000,1.0000,NaN,120.0,0.0000
+wtema(lag30),120.0,120.0,0,0.0,1.0000,1.0000,NaN,120.0,0.0000
+
+## scenario: drop50
+algo,mean_solvetime_first720_s,mean_solvetime_all_s,recovery_blocks,recovery_hours,diff_min,diff_max,mean_solvetime_low_phase_s,mean_solvetime_high_phase_s,track_err
+current(720/60/lag15),172.7,133.2,585,29.9,0.5000,1.0000,133.2,NaN,0.0846
+asert(lag0),168.5,135.0,885,39.9,0.5010,1.0000,135.0,NaN,0.1046
+asert(lag15),170.5,135.9,948,42.7,0.5007,1.0000,135.9,NaN,0.1115
+asert(lag30),169.5,135.4,915,41.2,0.5007,1.0000,135.4,NaN,0.1081
+wtema(lag0),168.5,135.0,885,39.9,0.5010,1.0000,135.0,NaN,0.1047
+wtema(lag15),169.2,135.0,865,39.2,0.5008,1.0000,135.0,NaN,0.1040
+wtema(lag30),169.9,135.0,844,38.6,0.5007,1.0000,135.0,NaN,0.1034
+
+## scenario: drop90
+algo,mean_solvetime_first720_s,mean_solvetime_all_s,recovery_blocks,recovery_hours,diff_min,diff_max,mean_solvetime_low_phase_s,mean_solvetime_high_phase_s,track_err
+current(720/60/lag15),415.7,193.9,648,80.7,0.1000,1.0000,193.9,NaN,0.2442
+asert(lag0),297.3,169.8,1189,77.8,0.1004,1.0000,169.8,NaN,0.2335
+asert(lag15),306.6,173.0,1329,85.2,0.0992,1.0000,173.0,NaN,0.2492
+asert(lag30),302.0,171.4,1275,82.1,0.0995,1.0000,171.4,NaN,0.2415
+wtema(lag0),297.8,169.9,1190,78.0,0.1004,1.0000,169.9,NaN,0.2339
+wtema(lag15),300.5,169.9,1134,76.2,0.1003,1.0000,169.9,NaN,0.2247
+wtema(lag30),303.4,170.0,1069,74.1,0.1002,1.0000,170.0,NaN,0.2133
+
+## scenario: surge5x
+algo,mean_solvetime_first720_s,mean_solvetime_all_s,recovery_blocks,recovery_hours,diff_min,diff_max,mean_solvetime_low_phase_s,mean_solvetime_high_phase_s,track_err
+current(720/60/lag15),52.9,103.2,648,8.2,1.0000,5.0000,NaN,103.2,0.2426
+asert(lag0),40.7,85.5,1861,36.0,1.0000,4.9232,NaN,85.5,0.4247
+asert(lag15),39.5,83.4,1988,38.5,1.0000,4.8963,NaN,83.4,0.4517
+asert(lag30),40.1,84.4,1926,37.3,1.0000,4.9115,NaN,84.4,0.4382
+wtema(lag0),40.7,85.5,1860,36.0,1.0000,4.9233,NaN,85.5,0.4245
+wtema(lag15),40.1,85.5,1844,35.4,1.0000,4.9298,NaN,85.5,0.4276
+wtema(lag30),39.5,85.4,1827,34.8,1.0000,4.9362,NaN,85.4,0.4307
+
+## scenario: switching
+algo,mean_solvetime_first720_s,mean_solvetime_all_s,recovery_blocks,recovery_hours,diff_min,diff_max,mean_solvetime_low_phase_s,mean_solvetime_high_phase_s,track_err
+current(720/60/lag15),123.0,121.8,none,none,0.6393,1.0000,202.4,41.1,0.7962
+asert(lag0),120.0,120.0,none,none,0.6664,1.0000,190.2,49.8,0.6706
+asert(lag15),121.0,120.3,none,none,0.6705,1.0000,191.0,49.7,0.6735
+asert(lag30),120.5,120.2,none,none,0.6691,1.0000,190.6,49.7,0.6718
+wtema(lag0),120.0,120.0,none,none,0.6665,1.0002,190.3,49.8,0.6705
+wtema(lag15),120.4,120.1,none,none,0.6584,1.0000,191.7,48.6,0.6864
+wtema(lag30),120.8,120.3,none,none,0.6503,1.0000,193.2,47.4,0.7024
+
+## scenario: oscillate
+algo,mean_solvetime_first720_s,mean_solvetime_all_s,recovery_blocks,recovery_hours,diff_min,diff_max,mean_solvetime_low_phase_s,mean_solvetime_high_phase_s,track_err
+current(720/60/lag15),135.5,124.4,none,none,0.6686,1.0000,190.9,57.8,0.5974
+asert(lag0),135.3,124.9,none,none,0.7097,1.0000,187.7,62.2,0.5520
+asert(lag15),136.1,125.3,none,none,0.7028,1.0000,188.3,62.3,0.5524
+asert(lag30),135.7,125.1,none,none,0.7103,1.0000,188.0,62.3,0.5517
+wtema(lag0),135.3,125.0,none,none,0.7098,1.0000,187.7,62.2,0.5520
+wtema(lag15),135.9,125.1,none,none,0.7043,1.0000,189.2,61.0,0.5658
+wtema(lag30),136.6,125.2,none,none,0.6998,1.0000,190.4,60.0,0.5770

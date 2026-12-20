@@ -181,6 +181,15 @@ fn hashrate(scenario: &str, block: usize) -> f64 {
         "switching" => {
             if (block / 360) % 2 == 0 { 0.5 } else { 2.0 }
         }
+        // Participation oscillation (the shape sech1 asked the Lab to
+        // test, per the December meeting reports): miners join and
+        // leave on a short cycle — hashrate alternates every 120
+        // blocks (~4 h) between 0.5x and 1.5x. Shorter period and
+        // smaller swing than "switching", so the algorithms cannot
+        // settle at either level.
+        "oscillate" => {
+            if (block / 120) % 2 == 0 { 0.5 } else { 1.5 }
+        }
         _ => unreachable!(),
     }
 }
@@ -192,6 +201,25 @@ struct RunResult {
     recovery_secs: Option<f64>,
     diff_min: f64,
         diff_max: f64,
+    mean_solvetime_low_phase: f64,
+    mean_solvetime_high_phase: f64,
+    track_err: f64,
+}
+
+/// Phase means (hashrate below 1.0 vs at/above 1.0) and the mean
+/// absolute log tracking error |ln(difficulty / hashrate_multiple)|:
+/// how far difficulty sits from the level the present hashrate
+/// would set, averaged over the run. 0 is perfect tracking.
+fn phase_stats(solvetimes: &[f64], diffs: &[f64], scenario: &str) -> (f64, f64, f64) {
+    let (mut lo, mut lo_n, mut hi, mut hi_n, mut te) = (0.0, 0usize, 0.0, 0usize, 0.0);
+    for (b, (st, d)) in solvetimes.iter().zip(diffs.iter()).enumerate() {
+        let hr = hashrate(scenario, b);
+        if hr < 1.0 { lo += st; lo_n += 1; } else { hi += st; hi_n += 1; }
+        te += (d / hr).ln().abs();
+    }
+    (if lo_n > 0 { lo / lo_n as f64 } else { f64::NAN },
+     if hi_n > 0 { hi / hi_n as f64 } else { f64::NAN },
+     te / solvetimes.len() as f64)
 }
 
 fn run(algo: Algo, scenario: &str, blocks: usize, n: f64) -> RunResult {
@@ -214,7 +242,7 @@ fn run(algo: Algo, scenario: &str, blocks: usize, n: f64) -> RunResult {
     // Recovery: first block after which difficulty stays within 10% of
     // the scenario's final-segment equilibrium for 100 straight blocks.
     // For "switching" there is no single equilibrium; skip.
-    let recovery = if scenario == "switching" {
+    let recovery = if scenario == "switching" || scenario == "oscillate" {
         None
     } else {
         let eq = hashrate(scenario, blocks - 1); // difficulty eq = hr_multiple * 1
@@ -234,6 +262,7 @@ fn run(algo: Algo, scenario: &str, blocks: usize, n: f64) -> RunResult {
         found
     };
     let recovery_secs = recovery.map(|b| solvetimes[..b].iter().sum());
+    let (lo_m, hi_m, te) = phase_stats(&solvetimes, &diffs, scenario);
     RunResult {
         mean_solvetime_first720: mean_first,
         mean_solvetime_all: mean_all,
@@ -241,6 +270,9 @@ fn run(algo: Algo, scenario: &str, blocks: usize, n: f64) -> RunResult {
         recovery_secs,
         diff_min: diffs.iter().cloned().fold(f64::INFINITY, f64::min),
         diff_max: diffs.iter().cloned().fold(0.0, f64::max),
+        mean_solvetime_low_phase: lo_m,
+        mean_solvetime_high_phase: hi_m,
+        track_err: te,
     }
 }
 
@@ -284,7 +316,7 @@ fn run_mc(algo: Algo, scenario: &str, blocks: usize, n: f64, rng: &mut SplitMix6
     let first = &solvetimes[..720.min(blocks)];
     let mean_first = first.iter().sum::<f64>() / first.len() as f64;
     let mean_all = solvetimes.iter().sum::<f64>() / blocks as f64;
-    let recovery = if scenario == "switching" {
+    let recovery = if scenario == "switching" || scenario == "oscillate" {
         None
     } else {
         let eq = hashrate(scenario, blocks - 1);
@@ -304,6 +336,7 @@ fn run_mc(algo: Algo, scenario: &str, blocks: usize, n: f64, rng: &mut SplitMix6
         found
     };
     let recovery_secs = recovery.map(|b| solvetimes[..b].iter().sum());
+    let (lo_m, hi_m, te) = phase_stats(&solvetimes, &diffs, scenario);
     RunResult {
         mean_solvetime_first720: mean_first,
         mean_solvetime_all: mean_all,
@@ -311,6 +344,9 @@ fn run_mc(algo: Algo, scenario: &str, blocks: usize, n: f64, rng: &mut SplitMix6
         recovery_secs,
         diff_min: diffs.iter().cloned().fold(f64::INFINITY, f64::min),
         diff_max: diffs.iter().cloned().fold(0.0, f64::max),
+        mean_solvetime_low_phase: lo_m,
+        mean_solvetime_high_phase: hi_m,
+        track_err: te,
     }
 }
 
@@ -356,20 +392,26 @@ fn main() -> ExitCode {
         println!("# monero-daa-compare — MONTE CARLO mode: Poisson (exponential) solvetimes, {mc_runs} runs per cell, seed {seed:#x}, common random numbers across algorithms");
         println!("# N (ASERT/WTEMA smoothing) = {n:.1} from half-life {halflife_blocks} blocks; blocks per run = {blocks}");
         println!("# limits: honest miners, no selfish mining, no timestamp manipulation — see README");
-        for scenario in ["steady", "drop50", "drop90", "surge5x", "switching"] {
+        for scenario in ["steady", "drop50", "drop90", "surge5x", "switching", "oscillate"] {
             println!("\n## scenario: {scenario}");
-            println!("algo,mean_first720_s,mean_all_s,recovery_rate,mean_recovery_blocks,mean_recovery_hours");
+            println!("algo,mean_first720_s,mean_all_s,recovery_rate,mean_recovery_blocks,mean_recovery_hours,mean_low_phase_s,mean_high_phase_s,mean_track_err");
             for algo in algos {
                 let mut mf = 0.0;
                 let mut ma = 0.0;
                 let mut rec_b = 0.0;
                 let mut rec_h = 0.0;
                 let mut rec_n = 0usize;
+                let mut lo_a = 0.0;
+                let mut hi_a = 0.0;
+                let mut te_a = 0.0;
                 for r in 0..mc_runs {
                     let mut rng = SplitMix64(seed.wrapping_add(r as u64));
                     let res = run_mc(algo, scenario, blocks, n, &mut rng);
                     mf += res.mean_solvetime_first720;
                     ma += res.mean_solvetime_all;
+                    lo_a += res.mean_solvetime_low_phase;
+                    hi_a += res.mean_solvetime_high_phase;
+                    te_a += res.track_err;
                     if let (Some(b), Some(s)) = (res.recovery_blocks, res.recovery_secs) {
                         rec_b += b as f64;
                         rec_h += s / 3600.0;
@@ -379,8 +421,9 @@ fn main() -> ExitCode {
                 let rate = rec_n as f64 / mc_runs as f64;
                 let rb = if rec_n > 0 { format!("{:.0}", rec_b / rec_n as f64) } else { "none".into() };
                 let rh = if rec_n > 0 { format!("{:.1}", rec_h / rec_n as f64) } else { "none".into() };
-                println!("{},{:.1},{:.1},{:.2},{},{}",
-                    algo.name(), mf / mc_runs as f64, ma / mc_runs as f64, rate, rb, rh);
+                println!("{},{:.1},{:.1},{:.2},{},{},{:.1},{:.1},{:.4}",
+                    algo.name(), mf / mc_runs as f64, ma / mc_runs as f64, rate, rb, rh,
+                    lo_a / mc_runs as f64, hi_a / mc_runs as f64, te_a / mc_runs as f64);
             }
         }
         // Paired sensitivity: the expected-value model's headline
@@ -402,17 +445,32 @@ fn main() -> ExitCode {
             }
             println!("{label}: {below}/{mc_runs} runs");
         }
+        println!("\n## paired-claim: oscillate track_err, candidate below current");
+        for (label, a) in [("asert(lag0)", Algo::Asert { lag: 0 }), ("asert(lag15)", Algo::Asert { lag: 15 }), ("asert(lag30)", Algo::Asert { lag: 30 }), ("wtema(lag0)", Algo::Wtema { lag: 0 }), ("wtema(lag15)", Algo::Wtema { lag: 15 }), ("wtema(lag30)", Algo::Wtema { lag: 30 })] {
+            let mut below = 0usize;
+            for r in 0..mc_runs {
+                let mut rng1 = SplitMix64(seed.wrapping_add(r as u64));
+                let cur = run_mc(Algo::Current, "oscillate", blocks, n, &mut rng1);
+                let mut rng2 = SplitMix64(seed.wrapping_add(r as u64));
+                let cand = run_mc(a, "oscillate", blocks, n, &mut rng2);
+                if cand.track_err < cur.track_err {
+                    below += 1;
+                }
+            }
+            println!("{label}: {below}/{mc_runs} runs");
+        }
         return ExitCode::SUCCESS;
     }
-    for scenario in ["steady", "drop50", "drop90", "surge5x", "switching"] {
+    for scenario in ["steady", "drop50", "drop90", "surge5x", "switching", "oscillate"] {
         println!("\n## scenario: {scenario}");
-        println!("algo,mean_solvetime_first720_s,mean_solvetime_all_s,recovery_blocks,recovery_hours,diff_min,diff_max");
+        println!("algo,mean_solvetime_first720_s,mean_solvetime_all_s,recovery_blocks,recovery_hours,diff_min,diff_max,mean_solvetime_low_phase_s,mean_solvetime_high_phase_s,track_err");
         for algo in algos {
             let r = run(algo, scenario, blocks, n);
             let rec = r.recovery_blocks.map(|v| v.to_string()).unwrap_or_else(|| "none".into());
             let rech = r.recovery_secs.map(|v| format!("{:.1}", (v / 3600.0).max(0.0))).unwrap_or_else(|| "none".into());
-            println!("{},{:.1},{:.1},{},{},{:.4},{:.4}",
-                algo.name(), r.mean_solvetime_first720, r.mean_solvetime_all, rec, rech, r.diff_min, r.diff_max);
+            println!("{},{:.1},{:.1},{},{},{:.4},{:.4},{:.1},{:.1},{:.4}",
+                algo.name(), r.mean_solvetime_first720, r.mean_solvetime_all, rec, rech, r.diff_min, r.diff_max,
+                r.mean_solvetime_low_phase, r.mean_solvetime_high_phase, r.track_err);
         }
     }
     ExitCode::SUCCESS
@@ -461,6 +519,19 @@ mod tests {
         // measured result recorded in the README, not an assumption here.
         assert!(ase.recovery_blocks.is_some() && cur.recovery_blocks.is_some());
         assert!(ase.recovery_secs.unwrap() > 0.0 && cur.recovery_secs.unwrap() > 0.0);
+    }
+
+    #[test]
+    fn oscillate_phase_stats_are_finite_and_ordered() {
+        let n = 360.0 / std::f64::consts::LN_2;
+        for algo in [Algo::Current, Algo::Asert { lag: 0 }, Algo::Wtema { lag: 0 }] {
+            let r = run(algo, "oscillate", 2880, n);
+            assert!(r.mean_solvetime_low_phase.is_finite() && r.mean_solvetime_high_phase.is_finite());
+            assert!(r.track_err > 0.0 && r.track_err < 2.0, "{} track_err {}", algo.name(), r.track_err);
+            // Low-hashrate phases must not solve faster than high ones.
+            assert!(r.mean_solvetime_low_phase > r.mean_solvetime_high_phase,
+                "{} low {} !> high {}", algo.name(), r.mean_solvetime_low_phase, r.mean_solvetime_high_phase);
+        }
     }
 
     #[test]

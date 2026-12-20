@@ -1,0 +1,78 @@
+# monero-daa-compare — expected-value model, honest monotonic timestamps, target 120s
+# N (ASERT/WTEMA smoothing) = 519.4 from half-life 360 blocks; blocks per run = 2880
+# limits: no Poisson noise, no selfish mining, no timestamp manipulation — see README
+# monero-daa-compare — MONTE CARLO mode: Poisson (exponential) solvetimes, 32 runs per cell, seed 0xdaa20261219, common random numbers across algorithms
+# N (ASERT/WTEMA smoothing) = 519.4 from half-life 360 blocks; blocks per run = 2880
+# limits: honest miners, no selfish mining, no timestamp manipulation — see README
+
+## scenario: steady
+algo,mean_first720_s,mean_all_s,recovery_rate,mean_recovery_blocks,mean_recovery_hours,mean_low_phase_s,mean_high_phase_s,mean_track_err
+current(720/60/lag15),119.7,120.2,1.00,0,0.0,NaN,120.2,0.0287
+asert(lag0),119.7,120.1,1.00,0,0.0,NaN,120.1,0.0226
+asert(lag15),119.7,120.1,1.00,0,0.0,NaN,120.1,0.0270
+asert(lag30),119.7,120.1,1.00,0,0.0,NaN,120.1,0.0245
+wtema(lag0),119.7,120.2,1.00,0,0.0,NaN,120.2,0.0226
+wtema(lag15),119.7,120.2,1.00,0,0.0,NaN,120.2,0.0228
+wtema(lag30),119.7,120.2,1.00,0,0.0,NaN,120.2,0.0231
+
+## scenario: drop50
+algo,mean_first720_s,mean_all_s,recovery_rate,mean_recovery_blocks,mean_recovery_hours,mean_low_phase_s,mean_high_phase_s,mean_track_err
+current(720/60/lag15),172.6,133.4,1.00,580,29.9,133.4,NaN,0.1088
+asert(lag0),168.1,135.0,1.00,971,42.8,135.0,NaN,0.1129
+asert(lag15),170.1,136.0,0.94,1402,58.6,136.0,NaN,0.1240
+asert(lag30),169.1,135.5,1.00,1234,52.4,135.5,NaN,0.1181
+wtema(lag0),168.3,135.2,1.00,974,42.9,135.2,NaN,0.1135
+wtema(lag15),169.0,135.2,1.00,970,43.0,135.2,NaN,0.1134
+wtema(lag30),169.7,135.2,1.00,964,42.9,135.2,NaN,0.1134
+
+## scenario: drop90
+algo,mean_first720_s,mean_all_s,recovery_rate,mean_recovery_blocks,mean_recovery_hours,mean_low_phase_s,mean_high_phase_s,mean_track_err
+current(720/60/lag15),416.9,194.4,1.00,658,81.4,194.4,NaN,0.2693
+asert(lag0),297.0,169.8,1.00,1218,78.9,169.8,NaN,0.2392
+asert(lag15),306.4,173.2,0.03,1800,102.1,173.2,NaN,0.2659
+asert(lag30),301.7,171.5,0.62,1882,103.6,171.5,NaN,0.2515
+wtema(lag0),298.3,170.3,1.00,1230,79.6,170.3,NaN,0.2409
+wtema(lag15),301.1,170.4,1.00,1193,78.6,170.4,NaN,0.2326
+wtema(lag30),304.0,170.4,1.00,1131,76.7,170.4,NaN,0.2224
+
+## scenario: surge5x
+algo,mean_first720_s,mean_all_s,recovery_rate,mean_recovery_blocks,mean_recovery_hours,mean_low_phase_s,mean_high_phase_s,mean_track_err
+current(720/60/lag15),52.4,103.5,1.00,648,8.2,NaN,103.5,0.2679
+asert(lag0),40.5,85.6,1.00,1881,36.7,NaN,85.6,0.4256
+asert(lag15),39.3,83.4,0.97,2209,45.4,NaN,83.4,0.4526
+asert(lag30),39.9,84.5,1.00,2037,40.7,NaN,84.5,0.4391
+wtema(lag0),40.5,85.7,1.00,1880,36.6,NaN,85.7,0.4250
+wtema(lag15),39.9,85.6,1.00,1870,36.2,NaN,85.6,0.4283
+wtema(lag30),39.3,85.6,1.00,1862,35.8,NaN,85.6,0.4316
+
+## scenario: switching
+algo,mean_first720_s,mean_all_s,recovery_rate,mean_recovery_blocks,mean_recovery_hours,mean_low_phase_s,mean_high_phase_s,mean_track_err
+current(720/60/lag15),123.3,122.0,0.00,none,none,202.8,41.2,0.7967
+asert(lag0),120.0,120.1,0.00,none,none,190.3,49.8,0.6717
+asert(lag15),121.0,120.4,0.00,none,none,191.1,49.7,0.6747
+asert(lag30),120.5,120.2,0.00,none,none,190.7,49.8,0.6730
+wtema(lag0),120.1,120.2,0.00,none,none,190.6,49.9,0.6717
+wtema(lag15),120.5,120.3,0.00,none,none,192.0,48.7,0.6876
+wtema(lag30),120.9,120.5,0.00,none,none,193.4,47.5,0.7035
+
+## scenario: oscillate
+algo,mean_first720_s,mean_all_s,recovery_rate,mean_recovery_blocks,mean_recovery_hours,mean_low_phase_s,mean_high_phase_s,mean_track_err
+current(720/60/lag15),135.1,124.6,0.00,none,none,190.5,58.7,0.5970
+asert(lag0),134.7,125.0,0.00,none,none,187.0,63.0,0.5522
+asert(lag15),135.5,125.4,0.00,none,none,187.7,63.1,0.5526
+asert(lag30),135.1,125.2,0.00,none,none,187.3,63.1,0.5519
+wtema(lag0),134.8,125.2,0.00,none,none,187.3,63.1,0.5521
+wtema(lag15),135.5,125.3,0.00,none,none,188.7,61.8,0.5657
+wtema(lag30),136.0,125.4,0.00,none,none,189.9,60.9,0.5766
+
+## paired-claim: drop90 first720 mean solvetime, ASERT below current
+asert(lag0): 32/32 runs
+asert(lag30): 32/32 runs
+
+## paired-claim: oscillate track_err, candidate below current
+asert(lag0): 32/32 runs
+asert(lag15): 32/32 runs
+asert(lag30): 32/32 runs
+wtema(lag0): 32/32 runs
+wtema(lag15): 32/32 runs
+wtema(lag30): 32/32 runs

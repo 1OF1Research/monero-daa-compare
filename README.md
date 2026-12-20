@@ -27,9 +27,17 @@ On identical hashrate scenarios, over 2,880 post-shock blocks:
   tip difficulty — one concrete reading of "lagged measurement", kept
   separate so its cost is visible rather than assumed.
 
-Scenarios: steady, hashrate −50%, hashrate −90%, hashrate ×5, and a
+Scenarios: steady, hashrate −50%, hashrate −90%, hashrate ×5, a
 switching pattern (hashrate alternating ×0.5 / ×2 every 360 blocks —
-the cross-chain miner-switching pattern the #165 discussion cites).
+the cross-chain miner-switching pattern the #165 discussion cites),
+and an oscillation pattern (hashrate alternating ×0.5 / ×1.5 every
+120 blocks, about four hours — the participation shape sech1 asked to
+see tested in the December meetings: miners pursuing their own
+interests, joining and leaving, never settling at either level).
+Every run also reports a tracking error — the mean of
+|ln(difficulty / current hashrate level)| — which is 0 only when
+difficulty always sits exactly where the present hashrate would
+put it.
 
 ## Measured results (2026-12-17 run, `results-2026-12-17.txt`)
 
@@ -52,6 +60,22 @@ the cross-chain miner-switching pattern the #165 discussion cites).
   widest of the set in this model.
 - WTEMA and ASERT stay within a few percent of each other throughout,
   as zawy12's linearisation predicts (unit-tested directly).
+
+## Oscillation results (2026-12-20 run)
+
+Measured in both modes (`results-expected-value-2026-12-20.txt`,
+`results-montecarlo-2026-12-20.txt`,
+VERIFICATION-OSCILLATION-2026-12-20.md): in the oscillation scenario
+every ASERT and WTEMA form tracks difficulty closer to the moving
+hashrate than the current rule — Monte Carlo mean tracking error
+0.552 (ASERT at all lags; WTEMA lag 0) to 0.577 (WTEMA lag 30)
+against the current rule's 0.597, with the ordering holding in
+32/32 paired runs for all six forms; the expected-value model
+agrees (0.552 against 0.597). The honest bound: overall mean
+solvetime is near-identical across algorithms in this scenario
+(~125 s against the 120 s target for all of them), so the
+difference is in how closely difficulty follows a moving hashrate,
+not in average block time.
 
 ## Model limits (read before citing any number)
 
@@ -81,12 +105,14 @@ inside the run window in only 1/32 drop90 runs (lag 30: 20/32),
 against 32/32 in the expected-value model — so those recovery-block
 numbers should be read as model-shape indicators, not predictions.
 Selfish mining and timestamp manipulation remain unmodelled in both
-modes.
+modes. The oscillation scenario measures the participation shape,
+not miner strategy: selfish mining itself and timestamp
+manipulation remain unmodelled there too, exactly as bounded here.
 
 ## Run
 
 ```sh
-cargo test --offline    # 6 tests
+cargo test --offline    # 7 tests
 cargo run --offline --release
 cargo run --offline --release -- --halflife-blocks 720 --blocks 5760
 cargo run --offline --release -- --mc 32   # Monte Carlo sensitivity mode
